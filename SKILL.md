@@ -1,75 +1,164 @@
-# SKILL: kalshi-trading-strategy
+---
+name: kalshi-trading
+description: Automated prediction market trading on Kalshi with live WebSocket feeds, risk management, and single-side market tracking. Use when deploying, managing, or troubleshooting Kalshi trading bots for sports markets (NBA, tennis, NHL, MLB, etc.), checking balances/positions, or implementing automated trading strategies with daily loss limits and trade caps.
+---
 
-Automated prediction market trading on Kalshi with research-based strategy.
+# Kalshi Trading Skill
 
-## Operating Procedure
+Automated trading system for Kalshi prediction markets with WebSocket integration and risk management.
 
-### DAILY WORKFLOW
+## Features
 
-1. **CHECK BALANCE FIRST**
-   ```bash
-   kalshi-cli --prod portfolio balance
-   ```
+- **Live WebSocket trading** - Real-time market scanning and execution
+- **Single-side market tracking** - Prevents trading both Yes/No on same market (guaranteed loss protection)
+- **Risk management** - Daily loss limits ($30) and trade caps ($100)
+- **Telegram alerts** - Real-time trade notifications
+- **Sports focus** - NBA, Tennis (ATP), NHL, MLB, Soccer (UCL, EPL, Serie A), NFL, WNBA
 
-2. **RESEARCH LIVE MARKETS**
-   - Check ESPN for live NBA scores/records
-   - Check tennis schedules
-   - Only bet on categories with POSITIVE history
+## Scripts
 
-3. **FILTER MARKETS (Use WebSocket)**
-   - ONLY: NBAGAME, ATPMATCH (simple game winners)
-   - AVOID: NHL props, multi-game parlays, crypto, WTA
+### live_bot.py
+Main trading bot. Connects to Kalshi WebSocket, scans for value opportunities (10¢-90¢), and executes trades.
 
-4. **PLACE BETS (Limit Orders)**
-   - Use available balance wisely
-   - Target 50-80c odds (value plays)
+**Key logic:**
+- Tracks `traded_markets` set using `get_base_market()` - prevents dual-side trading
+- Only trades game winner markets (no props/parlays)
+- 5 contracts per trade
+- Auto-stops on daily limits
 
-### WINNING CATEGORIES
-| Category | Win Rate | Notes |
-|----------|---------|-------|
-| NBAGAME (NBA winner) | 60%+ | Simple game outcome |
-| ATPMATCH (ATP tennis) | 55%+ | Match winner only |
-| DIMAYOR (Colombia soccer) | Good | Won on Boyaca Chico |
-
-### LOSING CATEGORIES (AVOID)
-| Category | Loss Rate | Notes |
-|----------|----------|-------|
-| NHLGOAL (NHL goals) | 85% | Player props |
-| NHLPTS, NHLAST | 80%+ | Points/shots |
-| Multi-game parlays | 70%+ | Too complex |
-| Crypto markets | 100% | All lost |
-| WTA Tennis | 60%+ | Bad results |
-
-### COMMANDS
-
+**Run:**
 ```bash
-# Check balance
-kalshi-cli --prod portfolio balance
-
-# Check settlements (wins/losses)
-kalshi-cli --prod portfolio settlements --limit 50
-
-# View positions
-kalshi-cli --prod portfolio positions
+cd /root/.openclaw/workspace/skills/kalshi-trading/scripts
+python3 live_bot.py
 ```
 
-### PLACE ORDER FORMAT
-```bash
-kalshi-cli --prod orders create --market "TICKER" --side yes --qty 10 --price XX --yes
+### kalshi_api.py
+Kalshi REST API client with RSA key authentication.
+
+**Methods:**
+- `balance()` - Get cash + portfolio value
+- `create_order(ticker, side, qty, price_cents)` - Place orders
+- `get_positions()` - List open positions
+- `settlements()` - Get settlement history
+
+### daily_limits.py
+Daily tracking for risk management.
+
+**Functions:**
+- `can_trade(spend_cents)` - Check if within $100 daily cap
+- `record_spend(spend_cents)` - Log trade spend
+- `check_loss_limit(start_balance)` - Check $30 daily loss limit
+- `reset_limits()` - Manual reset (use with caution)
+
+## Environment Setup
+
+Create `.env` file in scripts directory:
+
+```
+KALSHI_KEY_ID=your-key-id
+KALSHI_KEY_PATH=/path/to/kalshi-key.pem
+TG_TOKEN=your-telegram-bot-token
+TG_CHAT=your-chat-id
 ```
 
-### EXAMPLE BETTING WORKFLOW
-1. Research games on ESPN
-2. Find NBAGAME or ATPMATCH markets
-3. Check if odds make sense vs real records
-4. Place limit order at target price
-5. Wait for fill or cancel
+## Key Design Patterns
 
-## CRON JOBS
-- Check balance every 6 hours
-- P&L report every 24 hours
-- **Auto research + bet every 1 hour** (new!)
+### Single-Side Market Tracking
+The critical fix for preventing guaranteed losses:
 
-## FILES
-- analyze_kalshi.py - P&L analyzer
-- kalshi-websocket-live.py - Market scanner
+```python
+def get_base_market(ticker):
+    """Extract base market from ticker"""
+    parts = ticker.rsplit('-', 1)
+    return parts[0] if len(parts) > 1 else ticker
+
+# Track base markets only
+traded_markets = set()
+base_market = get_base_market(ticker)  # "KXNBAGAME-26APR15ORLPHI"
+if base_market not in traded_markets:
+    # Execute trade
+    traded_markets.add(base_market)  # Blocks PH side after ORL trade
+```
+
+### Risk Management Flow
+1. Check daily loss limit at connection start
+2. Check trade cap before each order
+3. Record spend on successful execution
+4. Auto-stop when limits hit
+
+## Allowed Markets
+
+Game winners only - no props or parlays:
+
+| Prefix | Sport |
+|--------|-------|
+| NBAGAME- | NBA |
+| ATPMATCH- | ATP Tennis |
+| MLB- | Major League Baseball |
+| UCLGAME- | Champions League |
+| WNBAGAME- | WNBA |
+| NFLGAME- | NFL |
+| NHLGAME- | NHL |
+| SERIEAGAME- | Serie A |
+| EPLGAME- | Premier League |
+
+## Trading Parameters
+
+- `CONTRACTS = 5` - Position size per trade
+- `DAILY_LOSS_LIMIT = 30` - Stop after $30 loss
+- `DAILY_TRADE_CAP = 100` - Max $100 spend per day
+- Price range: 10¢ - 90¢ (avoids extremes)
+
+## Common Operations
+
+### Check Balance
+```python
+from kalshi_api import KalshiClient
+client = KalshiClient()
+print(client.balance())
+```
+
+### Reset Daily Limits
+```python
+from daily_limits import reset_limits
+reset_limits()
+```
+
+### Get Positions
+```python
+from kalshi_api import KalshiClient
+client = KalshiClient()
+positions = client.get_positions()
+```
+
+## Background Operation
+
+Run bot in background:
+```bash
+nohup python3 live_bot.py > logs/bot.log 2>&1 &
+```
+
+Check status:
+```bash
+tail -f logs/bot.log
+tail -f logs/alerts.log
+```
+
+## Troubleshooting
+
+| Issue | Solution |
+|-------|----------|
+| "Daily trade cap hit" | Wait for next day or call `reset_limits()` |
+| Connection closed | Bot auto-reconnects after 5s |
+| Order failed | Check balance and market status |
+| IndentationError | Fix Python indentation in live_bot.py |
+
+## Dependencies
+
+```
+websockets
+requests
+cryptography
+```
+
+Install: `pip3 install websockets requests cryptography`

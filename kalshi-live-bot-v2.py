@@ -10,13 +10,16 @@ import requests
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
-KEY_ID = "8c9e8ee8-97f0-4fd8-9dca-7f4b4f1d1744"
-PRIVATE_KEY_PATH = "C:\\Users\\digim\\OneDrive\\Pictures\\auto_opener_monitor\\crypto_trader\\kalshi-key.pem"
-CLI_PATH = "C:\\Users\\digim\\go\\bin\\kalshi-cli.exe"
+# Config - Load from files or env
+import os
+
+KEY_ID = os.environ.get("KALSHI_KEY_ID", "84889d41-b383-4b6a-b8da-f51c0983ae90")
+PRIVATE_KEY_PATH = os.environ.get("KALSHI_KEY_PATH", os.path.join(os.path.dirname(__file__), "kalshi-key.pem"))
+CLI_PATH = os.environ.get("KALSHI_CLI_PATH", "kalshi")
 WS_URL = "wss://api.elections.kalshi.com/trade-api/ws/v2"
 
-TG_TOKEN = "8249656817:AAFAI3oulkDWJZHJ7STSYlDfK-_UJCPo-7U"
-TG_CHAT = "5804173449"
+TG_TOKEN = os.environ.get("TG_TOKEN", "8249656817:AAFAI3oulkDWJZHJ7STSYlDfK-_UJCPo-7U")
+TG_CHAT = os.environ.get("TG_CHAT", "5804173449")
 
 CONTRACTS = 5
 
